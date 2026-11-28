@@ -3,8 +3,8 @@
   hosts: all
   gather_facts: false
   tasks:
-   - name: hostname
+    - name: hostname
       shell: hostname
       register: op
 
-   - debug: var=op.stdout
+    - debug: var=op.stdout
