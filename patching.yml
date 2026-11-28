@@ -1,0 +1,97 @@
+---
+- name: RHEL Security Patching
+  hosts: all
+  become: yes
+  gather_facts: yes
+
+  vars:
+    exclude_packages:
+      - kernel*
+      - jenkins*
+
+  tasks:
+
+    - name: Check Red Hat subscription status
+      command: subscription-manager status
+      register: subscription_status
+      changed_when: false
+
+    - name: Display subscription status
+      debug:
+        var: subscription_status.stdout_lines
+
+    - name: Record current kernel version
+      command: uname -r
+      register: kernel_before
+      changed_when: false
+
+    - name: Display current kernel
+      debug:
+        msg: "Current Kernel: {{ kernel_before.stdout }}"
+
+    - name: Clean yum cache
+      command: yum clean all
+      changed_when: true
+
+    - name: Rebuild yum cache
+      command: yum makecache
+      changed_when: true
+
+    - name: List available security updates
+      command: yum updateinfo list security all
+      register: security_updates
+      changed_when: false
+
+    - name: Show security updates
+      debug:
+        var: security_updates.stdout_lines
+
+    - name: Apply security updates excluding kernel and jenkins
+      yum:
+        name: '*'
+        state: latest
+        security: yes
+        exclude: "{{ exclude_packages | join(',') }}"
+        update_cache: yes
+      register: patch_result
+
+    - name: Display patched packages
+      debug:
+        var: patch_result
+
+    - name: Reboot server if updates installed
+      reboot:
+        reboot_timeout: 1800
+      when: patch_result.changed
+
+    - name: Wait for server to come back
+      wait_for_connection:
+        timeout: 600
+
+    - name: Verify server uptime
+      command: uptime
+      register: uptime_check
+      changed_when: false
+
+    - name: Display uptime
+      debug:
+        var: uptime_check.stdout
+
+    - name: Check failed services
+      command: systemctl --failed
+      register: failed_services
+      changed_when: false
+
+    - name: Display failed services
+      debug:
+        var: failed_services.stdout_lines
+
+    - name: Check remaining updates
+      command: yum check-update
+      register: remaining_updates
+      failed_when: false
+      changed_when: false
+
+    - name: Display remaining updates
+      debug:
+        var: remaining_updates.stdout_lines
